@@ -2,20 +2,20 @@ import { isEmpty } from "pinia-plugin-subscription/helpers";
 import Crypt from "../services/Crypt";
 import Persister from "../services/Persister";
 import PersistPiniaState from "./PersistPiniaState";
-import type { PluginSubscriberInterface, StoreClassConstructorParams } from "pinia-plugin-subscription/types";
+import type { StoreSubscriberInterface, EnhancedStoreOptions } from "pinia-plugin-subscription/types";
 import { PersistedStore } from "../types";
 import { PersistedStoreOptions, PersistStatePluginOptions, PersistStorage } from "../types/store";
 
 const WINDOW_STORAGES: PersistStorage[] = ['localStorage', 'sessionStorage']
 
-export function createPersistStatePlugin(options: PersistStatePluginOptions): PluginSubscriberInterface
-export function createPersistStatePlugin(storageOrDatabaseName?: string, cryptKey?: string): PluginSubscriberInterface
+export function createPersistStatePlugin(options: PersistStatePluginOptions): StoreSubscriberInterface
+export function createPersistStatePlugin(storageOrDatabaseName?: string, cryptKey?: string): StoreSubscriberInterface
 export function createPersistStatePlugin(
     optionsOrStorage?: PersistStatePluginOptions | string,
     legacyCryptKey?: string
-): PluginSubscriberInterface {
+): StoreSubscriberInterface {
     const options = normalizePluginOptions(optionsOrStorage, legacyCryptKey)
-    PersistPiniaState.pluginOptions = getPluginOptions(options) as unknown as StoreClassConstructorParams
+    PersistPiniaState.pluginOptions = getPluginOptions(options) as unknown as EnhancedStoreOptions
 
     return PersistPiniaState;
 }

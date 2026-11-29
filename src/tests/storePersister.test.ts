@@ -55,8 +55,8 @@ describe('StorePersister - basic behaviors', () => {
     it('restores persisted state during hydration when restoreOnHydrate is enabled', async () => {
         const originalWindow = (globalThis as any).window
             ; (globalThis as any).window = globalThis
-        useTestStore()
-        const storePersister = (PersistPiniaState as any).storeInstance as StorePersister
+        const store = useTestStore()
+        const storePersister = PersistPiniaState.getStoreInstance(store) as StorePersister
         storePersister.options.restoreOnHydrate = false
         await nextTick()
         const remember = vi.spyOn(storePersister as any, 'remember').mockResolvedValue(undefined)
@@ -74,8 +74,8 @@ describe('StorePersister - basic behaviors', () => {
     it('does not restore persisted state during hydration when restoreOnHydrate is disabled', async () => {
         const originalWindow = (globalThis as any).window
             ; (globalThis as any).window = globalThis
-        useTestStore()
-        const storePersister = (PersistPiniaState as any).storeInstance as StorePersister
+        const store = useTestStore()
+        const storePersister = PersistPiniaState.getStoreInstance(store) as StorePersister
         storePersister.options.restoreOnHydrate = false
         await nextTick()
         const remember = vi.spyOn(storePersister as any, 'remember').mockResolvedValue(undefined)
@@ -125,8 +125,8 @@ describe('StorePersister - basic behaviors', () => {
     })
 
     it('uses persistenceKey instead of the Pinia store id', async () => {
-        useTestStore()
-        const storePersister = (PersistPiniaState as any).storeInstance as StorePersister
+        const store = useTestStore()
+        const storePersister = PersistPiniaState.getStoreInstance(store) as StorePersister
         const persister = (storePersister as any)._persister
         const setItem = vi.spyOn(persister, 'setItem').mockResolvedValue(undefined)
         storePersister.options.persistenceKey = 'lists'
@@ -137,8 +137,8 @@ describe('StorePersister - basic behaviors', () => {
     })
 
     it('wraps persisted state with cache metadata only when cache is configured', async () => {
-        useTestStore()
-        const storePersister = (PersistPiniaState as any).storeInstance as StorePersister
+        const store = useTestStore()
+        const storePersister = PersistPiniaState.getStoreInstance(store) as StorePersister
         const persister = (storePersister as any)._persister
         const setItem = vi.spyOn(persister, 'setItem').mockResolvedValue(undefined)
         storePersister.options.cache = { version: 2 }
@@ -153,8 +153,8 @@ describe('StorePersister - basic behaviors', () => {
     })
 
     it('transforms the filtered state before persistence', async () => {
-        useTestStore()
-        const storePersister = (PersistPiniaState as any).storeInstance as StorePersister
+        const store = useTestStore()
+        const storePersister = PersistPiniaState.getStoreInstance(store) as StorePersister
         const persister = (storePersister as any)._persister
         const persistedStore = (storePersister as any).store
         const setItem = vi.spyOn(persister, 'setItem').mockResolvedValue(undefined)
@@ -173,8 +173,8 @@ describe('StorePersister - basic behaviors', () => {
     })
 
     it('ignores an expired cache record when configured', async () => {
-        useTestStore()
-        const storePersister = (PersistPiniaState as any).storeInstance as StorePersister
+        const store = useTestStore()
+        const storePersister = PersistPiniaState.getStoreInstance(store) as StorePersister
         const persister = (storePersister as any)._persister
         storePersister.options.cache = { maxAge: 1, onExpired: 'ignore' }
         storePersister.options.persistenceKey = 'lists'
@@ -224,8 +224,8 @@ describe('StorePersister - basic behaviors', () => {
 
     it('debounces rapid mutation persistence', async () => {
         vi.useFakeTimers()
-        useTestStore()
-        const storePersister = (PersistPiniaState as any).storeInstance as StorePersister
+        const store = useTestStore()
+        const storePersister = PersistPiniaState.getStoreInstance(store) as StorePersister
 
         try {
             expect(storePersister).toBeDefined()

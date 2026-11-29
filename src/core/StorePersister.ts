@@ -1,9 +1,9 @@
 import { toRaw } from "vue"
 import Crypt from "../services/Crypt"
 import Persister from "../services/Persister"
-import { isEmpty, Store, traceGroups } from "pinia-plugin-subscription/helpers"
+import { isEmpty, EnhancedStore, traceGroups } from "pinia-plugin-subscription/helpers"
 
-import type { AnyObject, StoreClassConstructorParams } from "pinia-plugin-subscription/types"
+import type { AnyObject, EnhancedStoreOptions } from "pinia-plugin-subscription/types"
 
 import type { Store as PiniaStore, StateTree, SubscriptionCallbackMutation } from "pinia"
 import type { PersistedCacheOptions, PersistedStoreOptions, PluginPersistedStoreOptions } from "../types/store"
@@ -31,8 +31,9 @@ const notPersistedProperties: string[] = [
 
 const DEFAULT_DEBOUNCE_MS = 200
 
-export default class StorePersister extends Store {
-    protected _className: string = 'StorePersister'
+export default class StorePersister extends EnhancedStore {
+    private _actionSeq = 0
+    protected override _name: string = 'StorePersister'
     protected _crypt?: Crypt
     private _excludedKeys: Set<string>
     protected _persister?: Persister
@@ -46,7 +47,7 @@ export default class StorePersister extends Store {
 
     constructor(
         store: PiniaStore,
-        options: PluginPersistedStoreOptions & StoreClassConstructorParams
+        options: PluginPersistedStoreOptions & EnhancedStoreOptions
     ) {
         super(store, options)
         const { crypt, persister, watchedStore } = options
@@ -63,9 +64,7 @@ export default class StorePersister extends Store {
 
         this.augmentStore()
 
-        this.trace('constructor', store.$id, () => ({
-            toBeWatched: this.toBeWatched(), watchedStore, //persister
-        }))
+        this.trace('constructor', store.$id, () => ({ isWatched: this.toBeWatched() }))
 
         if (this.toBeWatched()) {
             this._watchedStore.add(this.store.$id)
@@ -90,6 +89,11 @@ export default class StorePersister extends Store {
         this.store.watch = this.watch.bind(this)
         this.store.stopWatch = this.stopWatch.bind(this)
         this.store.hydrate = this.hydrate.bind(this)
+
+        // using $onResetStore (pinia-plugin-state-snapshots hook) to reset parent stores when the store is reset
+        if (typeof this.store.$onResetStore === 'function') {
+            this.store.$onResetStore(() => { this.store.removePersistedState('reset') })
+        }
     }
 
     private cancelScheduledPersist(): void {
@@ -107,10 +111,9 @@ export default class StorePersister extends Store {
             const persistedPropertiesToEncrypt = this.getPropertiesToEncrypt()
             const isEncrypted = this.isEncrypted()
 
-            this.trace(`cryptState:${decrypt ? 'decrypt' : 'crypt'}`, this.store.$id, () => ({
-                can: this._propertiesToEncrypt.size > 0 && isEncrypted === decrypt && !!Crypt,
-                //Crypt,
-                groupId: traceGroups.onMutation(this.store.$id)
+            this.trace('decrypt:state', this.store.$id, () => ({
+                isEncrypted,
+                groupId: traceGroups.onMutation(this.store.$id, ++this._actionSeq)
             }))
 
             if (this._propertiesToEncrypt.size > 0 && Crypt) {
@@ -126,11 +129,6 @@ export default class StorePersister extends Store {
                     }
                 }
 
-                this.trace('cryptState:result', this.store.$id, () => ({
-                    groupId: traceGroups.onMutation(this.store.$id),
-                    //encryptedState
-                }))
-
                 if (!isEmpty(encryptedState)) {
                     state = { ...state, ...encryptedState }
 
@@ -144,7 +142,7 @@ export default class StorePersister extends Store {
         })
     }
 
-    static override customizeStore<Instance extends Store>(store: PiniaStore, options: StoreClassConstructorParams): Instance | undefined {
+    static override customizeStore<Instance extends EnhancedStore>(store: PiniaStore, options: EnhancedStoreOptions): Instance | undefined {
         if (!options.storeOptions?.persist && options.storeOptions?.watchMutation) {
             options.storeOptions.persist = true
         }
@@ -220,19 +218,17 @@ export default class StorePersister extends Store {
 
             if (decrypt && this.toBeCrypted() && persistedState) {
                 await this._crypt?.init()
+                this.trace('getPersistedState', this.store.$id, () => ({
+                    groupId: traceGroups.onMutation(this.store.$id, ++this._actionSeq),
+                    persistedState
+                }))
                 persistedState = await this.cryptState(persistedState as StateTree, true)
             }
-
-            this.trace('getPersistedState', this.store.$id, () => ({
-                groupId: traceGroups.onMutation(this.store.$id),
-                //persistenceKey,
-                //persistedState
-            }))
 
             return persistedState as StateTree | undefined
         } catch (e) {
             this.traceError('getPersistedState', e, this.store.$id, () => ({
-                groupId: traceGroups.onMutation(this.store.$id),
+                groupId: traceGroups.onMutation(this.store.$id, ++this._actionSeq),
                 persistenceKey
             }))
         }
@@ -304,10 +300,6 @@ export default class StorePersister extends Store {
         const persistenceVersion = ++this._persistenceVersion
         const state = await this.getStateToPersist()
 
-        this.trace('persist', this.store.$id, () => ({
-            groupId: traceGroups.onMutation(this.store.$id)
-        }))
-
         if (!isEmpty(state)) {
             const cache = this.getCacheOptions()
             const stateToPersist: StateTree | CachedState = cache
@@ -318,7 +310,17 @@ export default class StorePersister extends Store {
                     return
                 }
 
-                await (this._persister as Persister).setItem(this.getPersistenceKey(), stateToPersist)
+                try {
+                    await (this._persister as Persister).setItem(this.getPersistenceKey(), stateToPersist)
+                    this.trace('persist:state', this.store.$id, () => ({
+                        groupId: traceGroups.onMutation(this.store.$id, ++this._actionSeq),
+                        persistedState: state
+                    }))
+                } catch (error) {
+                    this.traceError('persister:error', error, this.store.$id, () => ({
+                        groupId: traceGroups.onMutation(this.store.$id, ++this._actionSeq)
+                    }))
+                }
             })
 
             this._writeQueue = write.catch(() => undefined)
@@ -335,19 +337,32 @@ export default class StorePersister extends Store {
             if (persistedState && !isEmpty(persistedState)) {
                 this.store.$patch(persistedState)
             }
+
+            this.trace('remember', this.store.$id, () => ({
+                groupId: traceGroups.onMutation(this.store.$id, ++this._actionSeq)
+            }))
         } catch (error) {
-            this.traceError('remember', error, this.store.$id)
+            this.traceError('remember', error, this.store.$id, () => ({
+                groupId: traceGroups.onMutation(this.store.$id, ++this._actionSeq)
+            }))
         } finally {
             this.state.isLoading = false
         }
     }
 
-    private async removePersistedState(): Promise<void> {
+    private async removePersistedState(source?: string): Promise<void> {
         this.cancelScheduledPersist()
         ++this._persistenceVersion
 
         const removal = this._writeQueue.then(async () => {
             await (this._persister as Persister).removeItem(this.getPersistenceKey())
+            let traceLabel = ''
+            if (source === 'reset') {
+                traceLabel = 'reset:'
+            }
+            this.trace(`${traceLabel}persisted:state:removed`, this.store.$id, () => ({
+                groupId: source === 'reset' ? traceGroups.reset(this.store.$id, ++this._actionSeq) : undefined
+            }))
         })
 
         this._writeQueue = removal.catch(() => undefined)
@@ -367,7 +382,7 @@ export default class StorePersister extends Store {
                     this.store.mutationCallback?.(this.state, mutation)
                 } catch (error: unknown) {
                     this.traceError('persist', error, this.store.$id, () => ({
-                        groupId: traceGroups.onMutation(this.store.$id)
+                        groupId: traceGroups.onMutation(this.store.$id, ++this._actionSeq)
                     }))
                 } finally {
                     resolve()
@@ -406,12 +421,6 @@ export default class StorePersister extends Store {
     }
 
     private async storeSubscription(mutation: SubscriptionCallbackMutation<StateTree>): Promise<void> {
-        this.trace('storeSubscription', this.store.$id, () => ({
-            groupId: traceGroups.onMutation(this.store.$id),
-            isNotPatchObject: mutation.type !== 'patch object',
-            watchMutation: this.getWatchMutation()
-        }))
-
         if (mutation.type !== 'patch object' && this.getWatchMutation()) {
             await this.schedulePersist(mutation)
         }
