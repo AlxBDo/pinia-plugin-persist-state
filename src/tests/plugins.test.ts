@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { createPersistStatePlugin } from '../plugins/createPersistStatePlugin'
 import PersistPiniaState from '../plugins/PersistPiniaState'
 
@@ -80,62 +81,48 @@ describe('Plugins unit tests', () => {
     })
 
     describe('PersistPiniaState', () => {
-        it('_resetStoreCallback calls removePersistedState when available', () => {
-            const removePersistedState = vi.fn()
-            const mockStore = { removePersistedState }
-
-            const callback = (PersistPiniaState as any)._resetStoreCallback
-            callback(mockStore)
-
-            expect(removePersistedState).toHaveBeenCalledOnce()
-        })
-
-        it('_resetStoreCallback does nothing if store has no removePersistedState', () => {
-            const callback = (PersistPiniaState as any)._resetStoreCallback
-            expect(() => callback({})).not.toThrow()
-        })
-
         it('hydrate returns early when window is undefined', () => {
             const originalWindow = (globalThis as any).window
             delete (globalThis as any).window
 
             try {
-                expect(() => PersistPiniaState.hydrate()).not.toThrow()
+                expect(() => PersistPiniaState.hydrate({ store: {} } as any)).not.toThrow()
             } finally {
                 (globalThis as any).window = originalWindow
             }
         })
 
-        it('hydrate schedules storeInstance hydration and handles rejection', async () => {
+        it('hydrate retrieves the matching store instance and handles rejection', async () => {
             const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => { })
-
+            const store = {}
             const rejectingHydrate = vi.fn().mockRejectedValue(new Error('Hydration failed'))
-            Object.defineProperty(PersistPiniaState, 'storeInstance', {
-                get: () => ({ hydrate: rejectingHydrate }),
-                configurable: true
-            })
+            const getStoreInstance = vi.spyOn(PersistPiniaState, 'getStoreInstance')
+                .mockReturnValue({ hydrate: rejectingHydrate } as any)
 
-            PersistPiniaState.hydrate()
+            PersistPiniaState.hydrate({ store } as any)
 
-            await new Promise((resolve) => setTimeout(resolve, 50))
+            await nextTick()
 
+            expect(getStoreInstance).toHaveBeenCalledWith(store)
             expect(rejectingHydrate).toHaveBeenCalled()
 
+            getStoreInstance.mockRestore()
             consoleSpy.mockRestore()
         })
 
-        it('hydrate handles resolved storeInstance hydration without error', async () => {
+        it('hydrate handles resolved store hydration without error', async () => {
+            const store = {}
             const resolvingHydrate = vi.fn().mockResolvedValue(true)
-            Object.defineProperty(PersistPiniaState, 'storeInstance', {
-                get: () => ({ hydrate: resolvingHydrate }),
-                configurable: true
-            })
+            const getStoreInstance = vi.spyOn(PersistPiniaState, 'getStoreInstance')
+                .mockReturnValue({ hydrate: resolvingHydrate } as any)
 
-            expect(() => PersistPiniaState.hydrate()).not.toThrow()
+            expect(() => PersistPiniaState.hydrate({ store } as any)).not.toThrow()
 
-            await new Promise((resolve) => setTimeout(resolve, 50))
+            await nextTick()
 
+            expect(getStoreInstance).toHaveBeenCalledWith(store)
             expect(resolvingHydrate).toHaveBeenCalled()
+            getStoreInstance.mockRestore()
         })
     })
 })

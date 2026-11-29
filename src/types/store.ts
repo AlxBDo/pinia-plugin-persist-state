@@ -11,7 +11,7 @@ export interface PersistedStore {
     persistState: () => Promise<void>
     flushPersistedState: () => Promise<void>
     remember: () => Promise<void>
-    removePersistedState: () => Promise<void>
+    removePersistedState: (source?: string) => Promise<void>
     stateIsEmpty?: () => boolean
     stopWatch: () => void
     watch: () => void

@@ -1,23 +1,24 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { createPlugin } from 'pinia-plugin-subscription'
-import { createTracerRegistry } from 'pinia-plugin-subscription/helpers'
+import { createTraceDevtools } from 'pinia-plugin-subscription-devtools'
 import { ExtendsPiniaStore } from 'pinia-plugin-extending-store'
 import { createPersistStatePlugin } from './plugins/createPersistStatePlugin'
+import { StateSnapshotsSubscriber } from "pinia-plugin-state-snapshots"
 
 import './style.css'
 import App from './App.vue'
 
 const app = createApp(App)
 const pinia = createPinia()
-const tracerRegistry = createTracerRegistry()
+const { registry } = createTraceDevtools()
+StateSnapshotsSubscriber.overrideReset = true
 
 pinia.use(createPlugin([
     ExtendsPiniaStore,
-    createPersistStatePlugin('localStorage', 'hsuHuy_HJzoaizls@uz%jsuy-cdqgRDSH')
-], { tracerHandler: tracerRegistry.tracerHandler }))
-
-tracerRegistry.addScopesListener(['my-contact-store', 'sessionStorageStore', 'testStore'])
+    createPersistStatePlugin('localStorage', 'hsuHuy_HJzoaizls@uz%jsuy-cdqgRDSH'),
+    StateSnapshotsSubscriber
+], { tracerHandler: registry.tracerHandler }))
 
 app.use(pinia)
 

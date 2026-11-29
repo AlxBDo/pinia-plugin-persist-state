@@ -1,22 +1,15 @@
 import { nextTick } from "vue";
 import StorePersister from "../core/StorePersister";
-import { PluginSubscriber } from "pinia-plugin-subscription/helpers";
+import { StoreSubscriber } from "pinia-plugin-subscription/helpers";
 import { pluginName } from "../utils/constantes";
-import { PersistedStore } from "../types/store";
-import type { Store } from "pinia";
+
+import type { PiniaPluginContext } from "pinia";
 
 
-class PeristPiniaState extends PluginSubscriber<StorePersister> {
-    protected override _resetStoreCallback = (store?: Store) => {
-        const { removePersistedState } = store as PersistedStore & Store;
-        if (typeof removePersistedState === 'function') {
-            removePersistedState()
-        }
-    }
-
+class PeristPiniaState extends StoreSubscriber<StorePersister> {
+    protected _name: string = pluginName
     constructor() {
         super(
-            pluginName,
             StorePersister.customizeStore.bind(StorePersister)
         )
 
@@ -30,13 +23,13 @@ class PeristPiniaState extends PluginSubscriber<StorePersister> {
         }
     }
 
-    override hydrate() {
+    override hydrate(_context: PiniaPluginContext) {
         if (typeof window === 'undefined') {
             return
         }
 
         this.hydrationScheduler?.(() => {
-            const hydration = this.storeInstance?.hydrate?.()
+            const hydration = this.getStoreInstance(_context['store'])?.hydrate?.()
             if (hydration && typeof (hydration as Promise<void>).catch === 'function') {
                 ; (hydration as Promise<void>).catch((e: unknown) => console.error('PersistPiniaState hydration error', e))
             }
