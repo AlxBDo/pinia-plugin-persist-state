@@ -9,9 +9,7 @@ import type { PiniaPluginContext } from "pinia";
 class PeristPiniaState extends StoreSubscriber<StorePersister> {
     protected _name: string = pluginName
     constructor() {
-        super(
-            StorePersister.customizeStore.bind(StorePersister)
-        )
+        super(StorePersister)
 
         this.execution = {
             environment: 'client',
