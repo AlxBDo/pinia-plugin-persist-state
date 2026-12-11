@@ -1,4 +1,3 @@
-import { ParentStore } from "pinia-plugin-extending-store"
 import {
     useContactInformationStore,
     useErrorsStore,
@@ -6,7 +5,7 @@ import {
     useResourceIdStore
 } from "pinia-plugin-extending-store/stores"
 import { defineAStoreCtx, getEnhancedStore } from "pinia-plugin-subscription";
-import { computed, ref } from "vue";
+import { computed } from "vue";
 
 import type {
     ContactInformationState,
@@ -62,12 +61,12 @@ export const useContactStore = (id?: string) => defineAStoreCtx<ContactStore, Co
     },
     {
         actionsToExtends: ['setData'],
-        parentsStores: [
-            new ParentStore(id + '-contact-information', useContactInformationStore),
-            new ParentStore(id + '-errors', useErrorsStore),
-            new ParentStore(id + '-identity', useIdentityStore),
-            new ParentStore(id + '-resource-id', useResourceIdStore)
-        ],
+        parentsStores: {
+            [`${id}-contact-information`]: useContactInformationStore,
+            [`${id}-errors`]: useErrorsStore,
+            [`${id}-identity`]: useIdentityStore,
+            [`${id}-resource-id`]: useResourceIdStore
+        },
         persistedPropertiesToEncrypt: ['contactInformations'],
         watchMutation: true
     }
