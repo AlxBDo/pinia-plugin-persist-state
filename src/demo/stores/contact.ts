@@ -16,7 +16,7 @@ import type {
     IdentityStore,
     ResourceIdStore,
     ResourceId
-} from "pinia-plugin-extending-store"
+} from "pinia-plugin-extending-store/types"
 
 
 export interface ContactStore extends ContactInformationStore, ErrorsStore, Omit<IdentityStore, 'setData'>, Omit<ResourceIdStore, 'setData'> {

@@ -8,9 +8,8 @@ export default defineConfig({
             provider: 'v8',
             include: ['src/**/*.ts'],
             exclude: [
-                'src/App.vue',
-                'src/main.ts',
-                'src/stores/**',
+                'src/demo/**',
+                'src/lib/**',
                 'src/testing/**',
                 'src/tests/**',
                 'src/types/**',

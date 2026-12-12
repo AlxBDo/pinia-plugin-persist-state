@@ -1,5 +1,5 @@
 import type { StoreSubscriberInterface } from "pinia-plugin-subscription/types";
-import type { PersistStatePluginOptions } from "./store";
+import type { PersistStatePluginOptions, PersistedStore, PersistedStoreOptions } from "./store";
 
 export type {
     PersistedCacheOptions,
@@ -19,3 +19,13 @@ export declare function createPersistStatePlugin(options: PersistStatePluginOpti
 export declare function createPersistStatePlugin(storageOrDatabaseName?: string, cryptKey?: string): StoreSubscriberInterface
 
 export declare function createPluginMock(dbName: string, cryptKey?: string): StoreSubscriberInterface
+
+declare module "pinia" {
+    export interface PiniaCustomProperties extends PersistedStore {
+    }
+}
+
+declare module "pinia-plugin-subscription/types" {
+    export interface StoreOptionsExtensions extends PersistedStoreOptions {
+    }
+}
