@@ -147,7 +147,6 @@ The storage adapter remains responsible for serializing the persisted record: Wi
 ## Notes
 
 - The plugin augments Pinia store definitions using the `pinia-plugin-subscription` helper. It adds `storeOptions` to Pinia's `DefineStoreOptionsBase` type through declaration merging.
-- The $reset method is available for stores augmented by the plugin (also setup store 😁).
 - With IndexedDB, `databaseName` identifies the application database, `objectStoreName` identifies the persisted record collection, and `persistenceKey` (or `$id`) identifies each record.
 
 ---

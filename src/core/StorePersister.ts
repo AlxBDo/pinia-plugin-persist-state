@@ -1,6 +1,6 @@
 import { toRaw } from "vue"
-import Crypt from "../services/Crypt"
 import Persister from "../services/Persister"
+import PersistedStateCryptor from "./PersistedStateCryptor"
 import { isEmpty, EnhancedStore, traceGroups } from "pinia-plugin-subscription/helpers"
 
 import type { AnyObject, EnhancedStoreOptions } from "pinia-plugin-subscription/types"
@@ -34,10 +34,9 @@ const DEFAULT_DEBOUNCE_MS = 200
 export default class StorePersister extends EnhancedStore {
     private _actionSeq = 0
     protected override _name: string = 'StorePersister'
-    protected _crypt?: Crypt
     private _excludedKeys: Set<string>
     protected _persister?: Persister
-    private _propertiesToEncrypt: Set<string>
+    private _stateCryptor: PersistedStateCryptor
     private _persistenceVersion = 0
     private _persistTimer?: ReturnType<typeof setTimeout>
     private _resolvePendingPersist?: () => void
@@ -54,31 +53,20 @@ export default class StorePersister extends EnhancedStore {
 
         this._excludedKeys = this.initExcludedKeys()
         this.definePersister(persister)
-        this._propertiesToEncrypt = new Set<string>(this.getPropertiesToEncrypt())
+        this._stateCryptor = new PersistedStateCryptor(
+            crypt,
+            this.getPropertiesToEncrypt(),
+            value => this.getValue(value)
+        )
         this._watchedStore = watchedStore
 
         if (crypt) {
-            this._crypt = crypt
             if (this.options) { this.options.isEncrypted = false }
-        }
-
-        this.augmentStore()
-
-        this.trace('constructor', store.$id, () => ({ isWatched: this.toBeWatched() }))
-
-        if (this.toBeWatched()) {
-            this._watchedStore.add(this.store.$id)
-            this.storeSubscribe = this.storeSubscription.bind(this)
         }
     }
 
 
     private augmentStore() {
-        const { isEncrypted, persistedPropertiesToEncrypt, watchMutation } = this.options
-        if (isEncrypted === undefined) { this.options.isEncrypted = false }
-        if (persistedPropertiesToEncrypt === undefined) { this.options.persistedPropertiesToEncrypt = [] }
-        if (watchMutation === undefined) { this.options.watchMutation = false }
-
         if (!this.stateHas('isLoading')) { this.addToState('isLoading', false) }
 
         // Augment Store
@@ -105,53 +93,12 @@ export default class StorePersister extends EnhancedStore {
         this._resolvePendingPersist = undefined
     }
 
-    async cryptState(state: StateTree, decrypt: boolean = false): Promise<StateTree> {
-        return await new Promise(async (resolve) => {
-            const Crypt = this._crypt as Crypt
-            const persistedPropertiesToEncrypt = this.getPropertiesToEncrypt()
-            const isEncrypted = this.isEncrypted()
-
-            this.trace('decrypt:state', this.store.$id, () => ({
-                isEncrypted,
-                groupId: traceGroups.onMutation(this.store.$id, ++this._actionSeq)
-            }))
-
-            if (this._propertiesToEncrypt.size > 0 && Crypt) {
-                const encryptedState = {} as StateTree
-
-                for (const property of persistedPropertiesToEncrypt) {
-                    const value = this.getValue(state[property])
-
-                    if (value) {
-                        encryptedState[property] = decrypt
-                            ? await this.decryptProperty(Crypt, value as string)
-                            : await this.encryptProperty(Crypt, value)
-                    }
-                }
-
-                if (!isEmpty(encryptedState)) {
-                    state = { ...state, ...encryptedState }
-
-                    if (this.options) {
-                        this.options.isEncrypted = !decrypt
-                    }
-                }
-            }
-
-            resolve(state)
-        })
-    }
-
     static override customizeStore<Instance extends EnhancedStore>(store: PiniaStore, options: EnhancedStoreOptions): Instance | undefined {
         if (!options.storeOptions?.persist && options.storeOptions?.watchMutation) {
             options.storeOptions.persist = true
         }
 
         return super.customizeStore<Instance>(store, options)
-    }
-
-    private async decryptProperty<T>(crypt: Crypt, encryptedValue: string): Promise<T> {
-        return crypt.decrypt<T>(encryptedValue)
     }
 
     private definePersister(pluginPersister: Persister) {
@@ -169,10 +116,6 @@ export default class StorePersister extends EnhancedStore {
             objectStoreName: storageOptions?.objectStoreName,
             keyPath: 'storeName'
         })
-    }
-
-    private async encryptProperty(crypt: Crypt, value: unknown): Promise<string> {
-        return crypt.encrypt(value)
     }
 
     private async flushPersistedState(): Promise<void> {
@@ -216,13 +159,20 @@ export default class StorePersister extends EnhancedStore {
                 persistedState = cachedState.state
             }
 
-            if (decrypt && this.toBeCrypted() && persistedState) {
-                await this._crypt?.init()
+            if (decrypt && this._stateCryptor.toBeCrypted() && persistedState) {
                 this.trace('getPersistedState', this.store.$id, () => ({
                     groupId: traceGroups.onMutation(this.store.$id, ++this._actionSeq),
                     persistedState
                 }))
-                persistedState = await this.cryptState(persistedState as StateTree, true)
+                this.trace('decrypt:state', this.store.$id, () => ({
+                    isEncrypted: this.isEncrypted(),
+                    groupId: traceGroups.onMutation(this.store.$id, ++this._actionSeq)
+                }))
+                const decryptedState = await this._stateCryptor.cryptState(persistedState as StateTree, true)
+                if (decryptedState !== persistedState && this.options) {
+                    this.options.isEncrypted = false
+                }
+                persistedState = decryptedState
             }
 
             return persistedState as StateTree | undefined
@@ -237,11 +187,10 @@ export default class StorePersister extends EnhancedStore {
     private async getStateToPersist() {
         const excludedKeys = this._excludedKeys
         const state = this.state
-        const hasPropertiesToEncrypt = this._propertiesToEncrypt.size > 0
-        const crypt = this._crypt as Crypt
+        const hasPropertiesToEncrypt = this._stateCryptor.hasPropertiesToEncrypt()
 
         if (hasPropertiesToEncrypt) {
-            await crypt.init()
+            await this._stateCryptor.initialize()
         }
 
         const newState = {} as StateTree
@@ -252,8 +201,8 @@ export default class StorePersister extends EnhancedStore {
                 const stateValue = state[key]
 
                 if (!isEmpty(stateValue)) {
-                    if (hasPropertiesToEncrypt && this._propertiesToEncrypt.has(key)) {
-                        newState[key] = await this.encryptProperty(crypt, stateValue)
+                    if (hasPropertiesToEncrypt && this._stateCryptor.shouldEncryptProperty(key)) {
+                        newState[key] = await this._stateCryptor.encryptProperty(stateValue)
                     } else {
                         newState[key] = toRaw(stateValue)
                     }
@@ -283,6 +232,20 @@ export default class StorePersister extends EnhancedStore {
         }
 
         return this.remember()
+    }
+
+    protected override init(): void {
+        const { isEncrypted, persistedPropertiesToEncrypt, watchMutation } = this.options
+        if (isEncrypted === undefined) { this.options.isEncrypted = false }
+        if (persistedPropertiesToEncrypt === undefined) { this.options.persistedPropertiesToEncrypt = [] }
+        if (watchMutation === undefined) { this.options.watchMutation = false }
+
+        this.augmentStore()
+        this.trace('constructor', this.store.$id, () => ({ isWatched: this.toBeWatched() }))
+        if (this.toBeWatched()) {
+            this._watchedStore.add(this.store.$id)
+            this.storeSubscribe = this.storeSubscription.bind(this)
+        }
     }
 
     private initExcludedKeys(): Set<string> {
@@ -424,10 +387,6 @@ export default class StorePersister extends EnhancedStore {
         if (mutation.type !== 'patch object' && this.getWatchMutation()) {
             await this.schedulePersist(mutation)
         }
-    }
-
-    private toBeCrypted(): boolean {
-        return !!(this._crypt && this.getPropertiesToEncrypt())
     }
 
     private toBeWatched(): boolean {
