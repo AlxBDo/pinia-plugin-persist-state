@@ -3,8 +3,7 @@ import Crypt from "../services/Crypt";
 import Persister from "../services/Persister";
 import PersistPiniaState from "./PersistPiniaState";
 import type { StoreSubscriberInterface, EnhancedStoreOptions } from "pinia-plugin-subscription/types";
-import { PersistedStore } from "../types";
-import { PersistedStoreOptions, PersistStatePluginOptions, PersistStorage } from "../types/store";
+import { PersistStatePluginOptions, PersistStorage } from "../types/store";
 
 const WINDOW_STORAGES: PersistStorage[] = ['localStorage', 'sessionStorage']
 
@@ -66,15 +65,4 @@ function getPluginOptions(options?: PersistStatePluginOptions) {
     } catch (e) { }
 
     return { persister, crypt, storageOptions: options, watchedStore }
-}
-
-declare module 'pinia' {
-    export interface PiniaCustomProperties extends PersistedStore {
-    }
-
-}
-
-declare module 'pinia-plugin-subscription/types' {
-    export interface StoreOptionsExtensions extends PersistedStoreOptions {
-    }
 }

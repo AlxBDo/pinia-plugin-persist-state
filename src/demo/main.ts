@@ -3,7 +3,7 @@ import { createPinia } from 'pinia'
 import { createPlugin } from 'pinia-plugin-subscription'
 import { createTraceDevtools } from 'pinia-plugin-subscription-devtools'
 import { ExtendsPiniaStore } from 'pinia-plugin-extending-store'
-import { createPersistStatePlugin } from './plugins/createPersistStatePlugin'
+import { createPersistStatePlugin } from '../plugins/createPersistStatePlugin.ts'
 import { StateSnapshotsSubscriber } from "pinia-plugin-state-snapshots"
 
 import './style.css'

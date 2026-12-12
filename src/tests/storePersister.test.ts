@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { nextTick } from 'vue'
 
-import { useTestStore } from '../stores/test'
+import { useTestStore } from '../demo/stores/test'
 import { beforeEachPiniaPlugin } from './utils/beforeEach'
 import StorePersister from '../core/StorePersister'
 import PersisterMock from '../testing/mocks/persister'
